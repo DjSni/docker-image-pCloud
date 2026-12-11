@@ -1,35 +1,53 @@
 # docker-image-pCloud
 
-I created this Docker file to create an easier integration for UnRAID with Environment Variables.
-Docker image to run a self compiled pCloud CLI client. See also GitHub:  https://github.com/DjSni/docker-image-pCloud
+Docker image for the official pCloud console client (`pcloud-cli`, https://github.com/pCloud/console-client). Made for an easy integration into UnRAID with environment variables.
+The image installs the released binary, nothing is compiled anymore. Renovate keeps the client version up to date (previews as well as stable releases); every new version is built and pushed automatically.
 
-Environment Variables
-There are other environment variables if you want to customize various things inside the docker container:
+Also on GitHub: https://github.com/DjSni/docker-image-pCloud
 
-Recommended Variables:
+Platforms: `linux/amd64`, `linux/arm64`, `linux/arm/v7`.
 
-| Variable | Default | Value | Descrption |
-| --- | --- | --- | --- |
-| PCLOUD_USER | email@example.com | your email | You need to set your pcloud email |
-| PCLOUD_MOUNT | /data | /your/path | |
-| PCLOUD_2FA | | your 2FA | |
-| PCLOUD_CRYPT | | your Crypt Pass | |
-| USER | nobody | root | |
-| GROUP | users | root | |
+## Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| PCLOUD_AUTH_TOKEN | | pCloud auth token (saved in the config volume on first start) |
+| PCLOUD_AUTH_TOKEN_FILE | | Path to a file (e.g. Docker secret) containing the auth token |
+| PCLOUD_MOUNTPOINT | /data | Mountpoint inside the container (`PCLOUD_MOUNT` still works) |
+| PCLOUD_CRYPTO_PASS | | Crypto password, unlocks the Crypto folder after start (`PCLOUD_CRYPT` still works) |
+| PCLOUD_CRYPTO_PASS_FILE | | Path to a file containing the crypto password |
+
+The client keeps its login and sync database in `/root/.pcloud-cli`, mount a volume there.
+
+## Login
+
+The v3 client no longer logs in with user name and password (`PCLOUD_USER` and `PCLOUD_2FA` are gone). Either log in once inside the running container, the token is kept in the volume:
+
+```
+docker exec -it pcloud pcloud-cli auth login
+```
+
+or pass an auth token with `PCLOUD_AUTH_TOKEN`/`PCLOUD_AUTH_TOKEN_FILE`.
+
+## Migrating from the old image
+
+- The config directory changed from `/root/.pcloud` to `/root/.pcloud-cli`, a new login is needed.
+- `PCLOUD_USER`, `PCLOUD_2FA`, `USER` and `GROUP` are not used anymore.
+- Pin an older image tag (from before the switch to v3) if you need the old client.
 
 ### docker-compose
 ```docker-compose
 version: '3'
-  noalbs:
-    image: dersni/docker-image-pCloud:latest
+services:
+  pcloud:
+    image: dersni/docker-image-pcloud:latest
     volumes:
-      - /your/path:/root/.pcloud/
+      - /your/path:/root/.pcloud-cli/
       - /mnt/pcloudDrive:/pcloud:shared
     environment:
-      - PCLOUD_MOUNT=/pcloud
-      - PCLOUD_USER=email@example.com
-      - PCLOUD_2FA=123456
-      - PCLOUD_CRYPT=ABCDEFGHIJKLMOPQRSTUVWXYZ1234567890
+      - PCLOUD_MOUNTPOINT=/pcloud
+      - PCLOUD_AUTH_TOKEN=YOURTOKEN
+      - PCLOUD_CRYPTO_PASS=YOURCRYPTPASS
     security_opt:
       - apparmor:unconfined
     devices:
@@ -40,5 +58,5 @@ version: '3'
 
 ### docker run
 ```docker
-docker run -e PCLOUD_MOUNT=/pcloud -e PCLOUD_USER=email@example.com -e PCLOUD_2FA=123456 -e PCLOUD_CRYPT=ABCDEFGHIJKLMOPQRSTUVWXYZ1234567890 -v /your/path:/root/.pcloud/:rw -v /mnt/pcloudDrive:/pcloud:shared --cap-add SYS_ADMIN --device /dev/fuse --security-opt apparmor:unconfined -v /mnt/pcloudDrive:/pcloud:shared dersni/docker-image-pCloud:latest
+docker run -e PCLOUD_MOUNTPOINT=/pcloud -e PCLOUD_AUTH_TOKEN=YOURTOKEN -e PCLOUD_CRYPTO_PASS=YOURCRYPTPASS -v /your/path:/root/.pcloud-cli/:rw -v /mnt/pcloudDrive:/pcloud:shared --cap-add SYS_ADMIN --device /dev/fuse --security-opt apparmor:unconfined dersni/docker-image-pcloud:latest
 ```

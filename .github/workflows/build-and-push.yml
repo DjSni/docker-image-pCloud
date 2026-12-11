@@ -1,0 +1,75 @@
+name: "schedule check and build"
+on:
+  schedule:
+    - cron: "15 6 */7 * *"
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+env:
+  BUILD_PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
+    #linux/amd64,linux/arm64,linux/arm/v7
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        path: main
+    - name: Set ENV variables
+      run: |
+        echo "LOCAL_COMMIT_HASH=$(git -C main rev-parse --short HEAD)" >> $GITHUB_ENV
+        # version of the pCloud console client pinned in the Dockerfile (without leading v)
+        echo "PCLOUD_VERSION=$(grep -Po '^ARG PCLOUD_VERSION=v?\K\S+' main/Dockerfile)" >> $GITHUB_ENV
+    - name: echo Local
+      run: echo ${{env.LOCAL_COMMIT_HASH}}
+    - name: echo Version
+      run: echo ${{env.PCLOUD_VERSION}}
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v4
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+      with:
+        driver-opts: network=network_default
+    - name: Log in to the Container registry
+      uses: docker/login-action@v4
+      with:
+        registry: git.snis.pw
+        username: ${{ secrets.RUNNER_GITEA_USER }}
+        password: ${{ secrets.RUNNER_GITEA_TOKEN }}
+    - name: Build on pull request
+      if: github.event_name == 'pull_request'
+      uses: docker/build-push-action@v7
+      with:
+        push: false
+        platforms: ${{ env.BUILD_PLATFORMS }}
+        driver-opts: network=network_default
+        context: main/
+    - name: Login to DockerHub
+      if: github.event_name != 'pull_request'
+      uses: docker/login-action@v4
+      with:
+        username: ${{ secrets.HUB_DOCKER_COM_USER }}
+        password: ${{ secrets.HUB_DOCKER_COM_TOKEN }}
+    - name: Build and push
+      if: github.event_name != 'pull_request'
+      uses: docker/build-push-action@v7
+      with:
+        push: true
+        platforms: ${{ env.BUILD_PLATFORMS }}
+        tags: |
+          dersni/docker-image-pcloud:${{env.PCLOUD_VERSION}}
+          dersni/docker-image-pcloud:${{env.PCLOUD_VERSION}}-${{ github.run_number }}
+          dersni/docker-image-pcloud:${{env.PCLOUD_VERSION}}-${{ github.run_number }}-${{env.LOCAL_COMMIT_HASH}}
+          dersni/docker-image-pcloud:latest
+        context: main/
+        driver-opts: network=network_default
+    - name: Docker Hub Description
+      if: github.event_name != 'pull_request'
+      uses: peter-evans/dockerhub-description@v5
+      with:
+        username: ${{ secrets.HUB_DOCKER_COM_USER }}
+        password: ${{ secrets.HUB_DOCKER_COM_TOKEN }}
+        repository: dersni/docker-image-pcloud
+        readme-filepath: main/README.md
