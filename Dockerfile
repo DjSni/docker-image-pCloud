@@ -1,26 +1,31 @@
-FROM ubuntu:focal as builder
+FROM ubuntu:resolute
+
 ENV DEBIAN_FRONTEND="noninteractive" TZ="Europe/Berlin"
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends cmake g++ git libboost-program-options-dev \
-    libboost-system-dev libcurl4-gnutls-dev libfuse-dev libudev-dev make zlib1g-dev \
-    && apt-get install -y --reinstall ca-certificates \
-    && cd /usr/src \
-    && git clone https://github.com/pcloudcom/console-client \
-    && cd console-client \
-    && git fetch origin pull/163/head:tfa-support \
-    && git checkout tfa-support \
-    && cd pCloudCC \
-    && cmake -D CMAKE_BUILD_TYPE=Release -D CMAKE_INSTALL_PREFIX=/usr . \
-    && make pclsync mbedtls install/strip
 
-FROM ubuntu:focal as base
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends fuse lsb-release nano \
-    && rm -rf /var/lib/apt/lists/*
-COPY --from=builder /usr/bin/pcloudcc /usr/bin/pcloudcc
-COPY --from=builder /usr/lib/libpcloudcc_lib.so /usr/lib/libpcloudcc_lib.so
+# Version of the official pCloud console client (https://github.com/pCloud/console-client).
+# Renovate keeps this up to date (previews and stable releases).
+# renovate: datasource=github-releases depName=pCloud/console-client versioning=regex:^v(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-preview-(?<prerelease>\d+))?$
+ARG PCLOUD_VERSION=v3.0.0-preview-06
+ARG TARGETARCH
+ARG TARGETVARIANT
 
-# Add startup script
-COPY start.sh /
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends ca-certificates curl fuse3 libfuse2t64 libssl3t64 libudev1 zlib1g && \
+    case "${TARGETARCH}${TARGETVARIANT}" in \
+      amd64*) ASSET=amd64 ;; \
+      arm64*) ASSET=arm64 ;; \
+      armv7|arm) ASSET=armhf ;; \
+      *) echo "unsupported platform: ${TARGETARCH}${TARGETVARIANT}" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL -o /usr/local/bin/pcloud-cli \
+      "https://github.com/pCloud/console-client/releases/download/${PCLOUD_VERSION}/pcloud-cli-linux-${ASSET}" && \
+    chmod 755 /usr/local/bin/pcloud-cli && \
+    apt-get purge -y curl && apt-get autoremove -y && \
+    rm -rf /var/lib/apt/lists/* && \
+    pcloud-cli --version
 
-# Start Ganesha NFS daemon by default
+COPY start.sh /start.sh
+RUN chmod 755 /start.sh
+
 CMD ["/start.sh"]

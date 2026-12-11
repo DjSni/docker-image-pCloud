@@ -1,0 +1,20 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      // pCloud console client version pinned in the Dockerfile
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+) versioning=(?<versioning>\\S+)\\nARG PCLOUD_VERSION=(?<currentValue>\\S+)"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      // previews (v3.0.0-preview-07, ...) are followed while on a preview, stable releases afterwards
+      "matchDepNames": ["pCloud/console-client"],
+      "automerge": true
+    }
+  ]
+}
